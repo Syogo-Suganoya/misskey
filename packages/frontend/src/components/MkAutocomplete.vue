@@ -281,8 +281,7 @@ function exec() {
 			const cacheKey = `autocomplete:hashtag:${props.q}`;
 			const cache = sessionStorage.getItem(cacheKey);
 			if (cache) {
-				const hashtags = JSON.parse(cache);
-				hashtags.value = hashtags;
+				hashtags.value = JSON.parse(cache);
 				fetching.value = false;
 			} else {
 				const abortController = new AbortController();
