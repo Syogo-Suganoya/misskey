@@ -96,17 +96,28 @@ const recentUsers = ref<Misskey.entities.UserDetailed[]>([]);
 const selected = ref<Misskey.entities.UserLite | null>(null);
 const dialogEl = useTemplateRef('dialogEl');
 
+let searchAbortController: AbortController | null = null;
+
 function search() {
+	// 前の入力に対する検索結果で一覧を上書きしないよう中断する
+	searchAbortController?.abort();
+	searchAbortController = null;
+
 	if (username.value === '' && host.value === '') {
 		users.value = [];
 		return;
 	}
+
+	const abortController = new AbortController();
+	searchAbortController = abortController;
+
 	misskeyApi('users/search-by-username-and-host', {
 		username: username.value,
 		host: computedLocalOnly.value ? '.' : host.value,
 		limit: 10,
 		detail: false,
-	}).then(_users => {
+	}, undefined, abortController.signal).then(_users => {
+		if (abortController.signal.aborted) return;
 		users.value = _users.filter((u) => {
 			if (props.includeSelf) {
 				return true;
@@ -114,6 +125,9 @@ function search() {
 				return u.id !== $i?.id;
 			}
 		});
+	}).catch(err => {
+		if (abortController.signal.aborted) return;
+		throw err;
 	});
 }
 

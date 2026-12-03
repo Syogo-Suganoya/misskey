@@ -195,6 +195,8 @@ const mfmParams = ref<string[]>([]);
 const select = ref(-1);
 const zIndex = os.claimZIndex('high');
 
+let searchAbortController: AbortController | null = null;
+
 function completeMfmParam(param: string) {
 	if (props.type !== 'mfmParam') throw new Error('Invalid type');
 	complete('mfmParam', props.q.params.toSpliced(-1, 1, param).join(','));
@@ -228,6 +230,10 @@ function setPosition() {
 }
 
 function exec() {
+	// 前の入力に対する検索結果で候補を上書きしないよう中断する
+	searchAbortController?.abort();
+	searchAbortController = null;
+
 	select.value = -1;
 	if (suggests.value) {
 		for (const el of Array.from(items.value)) {
@@ -249,16 +255,22 @@ function exec() {
 			fetching.value = false;
 		} else {
 			const [username, host] = props.q.toString().split('@');
+			const abortController = new AbortController();
+			searchAbortController = abortController;
 			misskeyApi('users/search-by-username-and-host', {
 				username: username,
 				host: host,
 				limit: 10,
 				detail: false,
-			}).then(searchedUsers => {
+			}, undefined, abortController.signal).then(searchedUsers => {
+				if (abortController.signal.aborted) return;
 				users.value = searchedUsers;
 				fetching.value = false;
 				// キャッシュ
 				sessionStorage.setItem(cacheKey, JSON.stringify(searchedUsers));
+			}).catch(err => {
+				if (abortController.signal.aborted) return;
+				throw err;
 			});
 		}
 	} else if (props.type === 'hashtag') {
@@ -269,18 +281,23 @@ function exec() {
 			const cacheKey = `autocomplete:hashtag:${props.q}`;
 			const cache = sessionStorage.getItem(cacheKey);
 			if (cache) {
-				const hashtags = JSON.parse(cache);
-				hashtags.value = hashtags;
+				hashtags.value = JSON.parse(cache);
 				fetching.value = false;
 			} else {
+				const abortController = new AbortController();
+				searchAbortController = abortController;
 				misskeyApi('hashtags/search', {
 					query: props.q,
 					limit: 30,
-				}).then(searchedHashtags => {
+				}, undefined, abortController.signal).then(searchedHashtags => {
+					if (abortController.signal.aborted) return;
 					hashtags.value = searchedHashtags;
 					fetching.value = false;
 					// キャッシュ
 					sessionStorage.setItem(cacheKey, JSON.stringify(searchedHashtags));
+				}).catch(err => {
+					if (abortController.signal.aborted) return;
+					throw err;
 				});
 			}
 		}
