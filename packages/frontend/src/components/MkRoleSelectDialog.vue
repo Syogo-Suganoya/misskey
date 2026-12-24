@@ -16,6 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #header>{{ title }}</template>
 	<div class="_spacer" style="--MI_SPACER-min: 20px; --MI_SPACER-max: 28px;">
 		<MkLoading v-if="fetching"/>
+		<MkResult v-else-if="fetchFailed" type="error"/>
 		<div v-else class="_gaps" :class="$style.root">
 			<div :class="$style.header">
 				<MkButton rounded @click="addRole"><i class="ti ti-plus"></i> {{ i18n.ts.add }}</MkButton>
@@ -78,6 +79,7 @@ const windowEl = useTemplateRef('windowEl');
 const roles = ref<Misskey.entities.Role[]>([]);
 const selectedRoleIds = ref<string[]>(initialRoleIds.value ?? []);
 const fetching = ref(false);
+const fetchFailed = ref(false);
 
 const selectedRoles = computed(() => {
 	const r = roles.value.filter(role => selectedRoleIds.value.includes(role.id));
@@ -93,9 +95,16 @@ const selectedRoles = computed(() => {
 
 async function fetchRoles() {
 	fetching.value = true;
-	const result = await misskeyApi('admin/roles/list', {});
-	roles.value = result.filter(it => publicOnly.value ? it.isPublic : true);
-	fetching.value = false;
+	fetchFailed.value = false;
+
+	try {
+		const result = await misskeyApi('admin/roles/list', {});
+		roles.value = result.filter(it => publicOnly.value ? it.isPublic : true);
+	} catch {
+		fetchFailed.value = true;
+	} finally {
+		fetching.value = false;
+	}
 }
 
 async function addRole() {
