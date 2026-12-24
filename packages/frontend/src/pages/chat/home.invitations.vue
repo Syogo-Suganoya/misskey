@@ -27,8 +27,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</MkFolder>
 	</div>
-	<MkResult v-if="!fetching && invitations.length == 0" type="empty" :text="i18n.ts._chat.noInvitations"/>
 	<MkLoading v-if="fetching"/>
+	<MkResult v-else-if="fetchFailed" type="error"/>
+	<MkResult v-else-if="invitations.length === 0" type="empty" :text="i18n.ts._chat.noInvitations"/>
 </div>
 </template>
 
@@ -44,16 +45,20 @@ import MkFolder from '@/components/MkFolder.vue';
 const router = useRouter();
 
 const fetching = ref(true);
+const fetchFailed = ref(false);
 const invitations = ref<Misskey.entities.ChatRoomInvitation[]>([]);
 
 async function fetchInvitations() {
 	fetching.value = true;
+	fetchFailed.value = false;
 
-	const res = await misskeyApi('chat/rooms/invitations/inbox');
-
-	invitations.value = res;
-
-	fetching.value = false;
+	try {
+		invitations.value = await misskeyApi('chat/rooms/invitations/inbox');
+	} catch {
+		fetchFailed.value = true;
+	} finally {
+		fetching.value = false;
+	}
 }
 
 async function join(invitation: Misskey.entities.ChatRoomInvitation) {
